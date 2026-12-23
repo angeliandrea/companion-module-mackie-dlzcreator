@@ -255,6 +255,55 @@ export enum PadControlMode {
 	DUCKING = 'ducking',
 }
 
+/** Headphone/aux mix source, stored in a.N.auxMixMode. */
+export enum AuxMixMode {
+	STANDARD = 0,
+	CUSTOM = 1,
+	FAST = 2,
+}
+
+export const AUX_MIX_MODE_LABELS = ['Standard', 'Custom', 'Fast Mix']
+
+/** Status of the USB drive and microSD card: the array index is the value of usb and sd. */
+export const STORAGE_STATUS_LABELS = ['Missing', 'Ready', 'Not readable']
+
+/** Priority of an input in AutoMix: the array index is the value of amixweight. */
+export const AUTOMIX_PRIORITY_LABELS = ['Off', 'Low', 'Medium', 'High']
+
+/** Main mix sent to the network over NDI: the array index is the value of settings.ndi.mode. */
+export const NDI_OUTPUT_LABELS = ['Off', 'Mono', 'Stereo']
+
+/** The mixer counts time on its own when it is not recording. */
+export const TIMER_STATE_LABELS = ['Ready', 'Running', 'Paused']
+
+/** What the mixer sends to the computer over USB, stored in settings.rec.toComputer. */
+export enum UsbOutputMode {
+	STEREO = 0,
+	MULTITRACK = 1,
+}
+
+export interface PlayerSourceConfig {
+	prefix: string
+	/** Channel numbers as printed on the mixer. */
+	channels: string
+	/** Labels in protocol order: the array index is the value of p.N.src. */
+	sources: string[]
+	/** False when switching remotely may open a feedback path (computer return). */
+	selectable: boolean
+}
+
+export const PLAYER_SOURCES: Record<ModelType, PlayerSourceConfig[]> = {
+	[ModelType.DlzCreator]: [
+		{ prefix: 'p.0.', channels: '5/6', sources: ['Line In 5/6', 'USB 1/2', 'USB 3/4'], selectable: true },
+		{ prefix: 'p.1.', channels: '7/8', sources: ['Line In 7/8', 'USB 1/2', 'USB 3/4'], selectable: false },
+		{ prefix: 'p.2.', channels: '9/10', sources: ['Bluetooth', 'SD', 'Network'], selectable: true },
+	],
+	[ModelType.DlzCreatorXS]: [
+		{ prefix: 'p.0.', channels: '3/4', sources: ['Line In 3/4', 'SD'], selectable: true },
+		{ prefix: 'p.1.', channels: '5/6', sources: ['Line In 5/6', 'Bluetooth'], selectable: true },
+	],
+}
+
 // ── Color Palette ─────────────────────────────────────────────────────
 
 export const SAMPLE_COLORS = [

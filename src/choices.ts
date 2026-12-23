@@ -20,8 +20,14 @@ import {
 	FxVoice,
 	FxRobotSize,
 	RecState,
+	STORAGE_STATUS_LABELS,
+	AUTOMIX_PRIORITY_LABELS,
+	NDI_OUTPUT_LABELS,
 	PlayerState,
+	AUX_MIX_MODE_LABELS,
+	PLAYER_SOURCES,
 } from './constants.js'
+import { hasMeter } from './meters.js'
 
 /** Helper to build DropdownChoice[] from ChannelInfo[]. */
 function channelsToChoices(
@@ -98,6 +104,22 @@ export function getAuxBusChoices(model: ModelType): DropdownChoice[] {
 		id: i.toString(),
 		label: `Aux ${i + 1}`,
 	}))
+}
+
+export function getAuxMixModeChoices(): DropdownChoice[] {
+	return AUX_MIX_MODE_LABELS.map((label, i) => ({ id: i.toString(), label }))
+}
+
+/** Channel and source in one choice ("p.0.src=1"), so that invalid pairs cannot be selected. */
+export function getPlayerSourceChoices(model: ModelType, selectableOnly = false): DropdownChoice[] {
+	return PLAYER_SOURCES[model]
+		.filter((player) => player.selectable || !selectableOnly)
+		.flatMap((player) =>
+			player.sources.map((source, i) => ({
+				id: `${player.prefix}src=${i}`,
+				label: `Ch ${player.channels}: ${source}`,
+			})),
+		)
 }
 
 export function getFxBusChoices(model: ModelType): DropdownChoice[] {
@@ -229,4 +251,24 @@ export function getPlayerStateChoices(): DropdownChoice[] {
 		{ id: PlayerState.LOOP.toString(), label: 'Looping' },
 		{ id: PlayerState.PAUSE.toString(), label: 'Paused' },
 	]
+}
+
+export function getMeterChannelChoices(model: ModelType): DropdownChoice[] {
+	return getAllChannelChoices(model).filter((choice) => hasMeter(String(choice.id)))
+}
+
+export function getStorageStatusChoices(): DropdownChoice[] {
+	return labelsToChoices(STORAGE_STATUS_LABELS)
+}
+
+function labelsToChoices(labels: string[]): DropdownChoice[] {
+	return labels.map((label, id) => ({ id: id.toString(), label }))
+}
+
+export function getAutomixPriorityChoices(): DropdownChoice[] {
+	return labelsToChoices(AUTOMIX_PRIORITY_LABELS)
+}
+
+export function getNdiOutputChoices(): DropdownChoice[] {
+	return labelsToChoices(NDI_OUTPUT_LABELS)
 }

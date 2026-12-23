@@ -9,11 +9,15 @@ import { GetPresets } from './presets.js'
 export { UpgradeScripts } from './upgrades.js'
 import { DEFAULT_PORT } from './constants.js'
 
+/** Levels arrive about 14 times per second: feedbacks are checked less often. */
+const METER_CHECK_INTERVAL = 200
+
 export default class DlzCreatorInstance extends InstanceBase<ModuleTypes> {
 	private connection!: DlzConnection
 	private state!: DlzState
 	private variableUpdateTimer: ReturnType<typeof setInterval> | null = null
 	private definitionModel: string | null = null
+	private lastMeterCheck = 0
 
 	async init(config: ModuleConfig): Promise<void> {
 		this.state = new DlzState(this)
@@ -86,6 +90,15 @@ export default class DlzCreatorInstance extends InstanceBase<ModuleTypes> {
 	}
 
 	private onStateUpdate(data: Record<string, any>): void {
+		if (data.cmd === 'VU') {
+			this.state.meters.update(data.data)
+			const now = Date.now()
+			if (now - this.lastMeterCheck >= METER_CHECK_INTERVAL) {
+				this.lastMeterCheck = now
+				this.checkFeedbacks('signal_present')
+			}
+			return
+		}
 		const wasInitialized = this.state.initialized
 		const changedKeys = this.state.update(data)
 
@@ -143,9 +156,18 @@ export default class DlzCreatorInstance extends InstanceBase<ModuleTypes> {
 
 		for (const key of changedKeys) {
 			if (key.endsWith('.autogain')) feedbacks.add('input_autogain')
+			if (key.endsWith('.amixweight')) feedbacks.add('input_automix_priority')
+			if (key === 'settings.ndi.mode') feedbacks.add('ndi_output')
+			if (key === 'timerState') feedbacks.add('timer_running')
+			if (key === 'lock') feedbacks.add('screen_locked')
 			if (key.endsWith('.mixminus')) feedbacks.add('channel_mixminus')
-			if (key === 'usb' || key === 'sd') feedbacks.add('storage_available')
+			if (key === 'usb' || key === 'sd') feedbacks.add('storage_available').add('rec_medium')
+			if (key === 'settings.rec.toUSB') feedbacks.add('rec_medium')
 			if (key.endsWith('.mute')) feedbacks.add('channel_mute').add('aux_send_mute')
+			if (key.endsWith('.auxMixMode')) feedbacks.add('aux_mix_mode')
+			if (/^p\.\d+\.src$/.test(key)) feedbacks.add('player_source')
+			if (key === 'settings.rec.toComputer') feedbacks.add('usb_output_multitrack')
+			if (key === 'settings.rec.postFader') feedbacks.add('usb_post_fader')
 			if (key.endsWith('.solo')) feedbacks.add('channel_solo')
 			if (key.endsWith('.procBypass')) feedbacks.add('channel_proc_bypass')
 			if (key.endsWith('.phantom')) feedbacks.add('input_phantom')

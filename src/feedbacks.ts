@@ -1,7 +1,7 @@
 import { combineRgb, type CompanionFeedbackDefinitions } from '@companion-module/base'
 import type { DlzState } from './state.js'
 import type { DlzConnection } from './connection.js'
-import { RecState, PlayerState, BtStatus, SAMPLE_COLORS } from './constants.js'
+import { RecState, PlayerState, BtStatus, SAMPLE_COLORS, UsbOutputMode } from './constants.js'
 import { formatDb } from './utils.js'
 import {
 	getAllChannelChoices,
@@ -15,9 +15,15 @@ import {
 	getDsChannelChoices,
 	getAuxSendChannelChoices,
 	getAuxBusChoices,
+	getAuxMixModeChoices,
+	getPlayerSourceChoices,
 	getFxBusChoices,
 	getBankChoices,
 	getPadChoices,
+	getMeterChannelChoices,
+	getStorageStatusChoices,
+	getAutomixPriorityChoices,
+	getNdiOutputChoices,
 } from './choices.js'
 
 // ── Shared color constants ────────────────────────────────────────────
@@ -69,6 +75,41 @@ export function GetFeedbacks(state: DlzState, connection?: DlzConnection): Compa
 			defaultStyle: { bgcolor: COLOR_YELLOW, color: COLOR_BLACK },
 			callback: (event) => state.getBool(`${event.options.channel as string}autogain`),
 		},
+		input_automix_priority: {
+			type: 'boolean',
+			name: 'Input: AutoMix Priority',
+			description: 'Input has the selected AutoMix priority',
+			options: [
+				{ type: 'dropdown', id: 'channel', label: 'Input', choices: getInputChannelChoices(model), default: 'i.0.' },
+				{ type: 'dropdown', id: 'priority', label: 'Priority', choices: getAutomixPriorityChoices(), default: '3' },
+			],
+			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			callback: (event) => state.get(`${event.options.channel as string}amixweight`) === Number(event.options.priority),
+		},
+		ndi_output: {
+			type: 'boolean',
+			name: 'NDI: Output',
+			description: 'Main mix is sent over NDI in the selected format',
+			options: [{ type: 'dropdown', id: 'mode', label: 'Output', choices: getNdiOutputChoices(), default: '2' }],
+			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			callback: (event) => state.get('settings.ndi.mode') === Number(event.options.mode),
+		},
+		timer_running: {
+			type: 'boolean',
+			name: 'Timer: Running',
+			description: 'Mixer timer is running. The mixer uses it when it is not recording',
+			options: [],
+			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			callback: () => state.getNumber('timerState', 0) === 1,
+		},
+		screen_locked: {
+			type: 'boolean',
+			name: 'Mixer: Screen Locked',
+			description: 'Mixer touchscreen is locked with a code. The code is never shown',
+			options: [],
+			defaultStyle: { bgcolor: COLOR_RED, color: COLOR_WHITE },
+			callback: () => Boolean(state.get('lock')),
+		},
 		channel_mixminus: {
 			type: 'boolean',
 			name: 'Channel: Mix-Minus',
@@ -97,6 +138,40 @@ export function GetFeedbacks(state: DlzState, connection?: DlzConnection): Compa
 			],
 			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
 			callback: (event) => state.getNumber(event.options.medium as string) === 1,
+		},
+		rec_medium: {
+			type: 'boolean',
+			name: 'Recording: Medium Status',
+			description: 'Status of the medium selected as recording destination, USB drive or microSD',
+			options: [{ type: 'dropdown', id: 'status', label: 'Status', choices: getStorageStatusChoices(), default: '1' }],
+			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			callback: (event) =>
+				state.get(state.getBool('settings.rec.toUSB') ? 'usb' : 'sd') === Number(event.options.status),
+		},
+		signal_present: {
+			type: 'boolean',
+			name: 'Channel: Signal Present',
+			description: 'Channel level is above a threshold. Pre-fader also works while the channel is muted',
+			options: [
+				{ type: 'dropdown', id: 'channel', label: 'Channel', choices: getMeterChannelChoices(model), default: 'i.0.' },
+				{
+					type: 'dropdown',
+					id: 'tap',
+					label: 'Measured',
+					choices: [
+						{ id: 'pre', label: 'Pre-fader' },
+						{ id: 'post', label: 'Post-fader' },
+					],
+					default: 'pre',
+				},
+				{ type: 'number', id: 'threshold', label: 'Threshold (dB)', default: -50, min: -79, max: 0 },
+			],
+			defaultStyle: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			callback: (event) => {
+				const tap = event.options.tap === 'post' ? 'post' : 'pre'
+				const level = state.meters.getDb(event.options.channel as string, tap)
+				return level !== undefined && level >= Number(event.options.threshold)
+			},
 		},
 		// ── Channel Mute ──────────────────────────────────────────────
 		channel_mute: {
@@ -358,6 +433,86 @@ export function GetFeedbacks(state: DlzState, connection?: DlzConnection): Compa
 				const aux = feedback.options.aux as string
 				return state.getBool(ch + `aux.${aux}.mute`)
 			},
+		},
+
+		aux_mix_mode: {
+			type: 'boolean',
+			name: 'Aux Bus: Mix Mode',
+			description: 'Change button style when the aux bus uses the selected mix mode',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'aux',
+					label: 'Aux Bus',
+					choices: getAuxBusChoices(model),
+					default: '0',
+				},
+				{
+					type: 'dropdown',
+					id: 'mode',
+					label: 'Mix Mode',
+					choices: getAuxMixModeChoices(),
+					default: '1',
+				},
+			],
+			defaultStyle: {
+				bgcolor: COLOR_GREEN,
+				color: COLOR_BLACK,
+			},
+			callback: (feedback) => {
+				const mode = state.get(`a.${feedback.options.aux as string}.auxMixMode`)
+				return mode !== undefined && Number(mode) === Number(feedback.options.mode)
+			},
+		},
+
+		// ── Player Source ─────────────────────────────────────────────
+		player_source: {
+			type: 'boolean',
+			name: 'Player Channel: Source',
+			description: 'Change button style when the player channel uses the selected source',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'source',
+					label: 'Channel and Source',
+					choices: getPlayerSourceChoices(model),
+					default: 'p.0.src=0',
+				},
+			],
+			defaultStyle: {
+				bgcolor: COLOR_GREEN,
+				color: COLOR_BLACK,
+			},
+			callback: (feedback) => {
+				const [key, value] = (feedback.options.source as string).split('=')
+				const source = state.get(key)
+				return source !== undefined && Number(source) === Number(value)
+			},
+		},
+
+		// ── USB Audio Output ──────────────────────────────────────────
+		usb_output_multitrack: {
+			type: 'boolean',
+			name: 'USB Audio: Multitrack Output',
+			description: 'Change button style when the mixer sends multitrack audio to the computer',
+			options: [],
+			defaultStyle: {
+				bgcolor: COLOR_GREEN,
+				color: COLOR_BLACK,
+			},
+			callback: () => state.getNumber('settings.rec.toComputer', UsbOutputMode.STEREO) === UsbOutputMode.MULTITRACK,
+		},
+
+		usb_post_fader: {
+			type: 'boolean',
+			name: 'USB Audio: Post-Fader Tracks',
+			description: 'Change button style when channel mute and fader also affect the multitrack signal',
+			options: [],
+			defaultStyle: {
+				bgcolor: COLOR_GREEN,
+				color: COLOR_BLACK,
+			},
+			callback: () => state.getBool('settings.rec.postFader'),
 		},
 
 		// ── FX Bus Bypass ─────────────────────────────────────────────

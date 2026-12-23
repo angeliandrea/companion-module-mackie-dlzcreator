@@ -1,5 +1,18 @@
 # History
 
+## v1.3.0-dlz-beta.7 (fork, beta)
+
+- Aux buses: mix mode (Standard, Custom, Fast Mix) and relative sends that follow the current mode
+- USB output to the computer: stereo or multitrack, tracks before or after the fader
+- NDI: output off, mono or stereo; list of the network sources and selection of the input source
+- Player channel source; the source of channel 7/8 is shown but not changed, to avoid feedback in the room
+- "Signal Present" feedback from the mixer level meters, also while a channel is muted
+- AutoMix priority of each input
+- Feedbacks and variables for recording medium, NDI, mixer timer and screen lock; the lock code is never exposed
+- Settings the mixer locks while recording are refused, with the reason in the log
+- "Input: Stop Auto Gain" now really stops it: the command alone left the mixer listening
+- Mute presets are dark gray when open and red when muted; new "Setup Check" presets that only show the state
+
 ## v1.2.0
 
 - Migrate to the latest stable Companion module API 2.2.2 and module tools 3.2.1

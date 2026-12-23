@@ -7,8 +7,16 @@ import {
 	PlayerState,
 	BtStatus,
 	getAvailableChannels,
+	getAuxSendChannels,
 	ChannelType,
 	COLOR_LABELS,
+	AUX_MIX_MODE_LABELS,
+	STORAGE_STATUS_LABELS,
+	AUTOMIX_PRIORITY_LABELS,
+	NDI_OUTPUT_LABELS,
+	TIMER_STATE_LABELS,
+	PLAYER_SOURCES,
+	UsbOutputMode,
 } from './constants.js'
 import { formatDb, formatTime } from './utils.js'
 
@@ -38,9 +46,30 @@ export function GetVariableDefinitions(model: ModelType): CompanionVariableDefin
 			vars.push({ variableId: `${p}_gain_db`, name: `${label}: Gain (dB)` })
 			vars.push({ variableId: `${p}_phantom`, name: `${label}: Phantom (48V)` })
 			vars.push({ variableId: `${p}_automix`, name: `${label}: AutoMix` })
+			vars.push({ variableId: `${p}_automix_priority`, name: `${label}: AutoMix Priority` })
 			vars.push({ variableId: `${p}_autogain`, name: `${label}: Auto Gain Running` })
 		}
 	}
+
+	// ── Aux sends and aux mix mode ────────────────────────────────────
+	for (let aux = 0; aux < cfg.aux; aux++) {
+		vars.push({ variableId: `a_${aux}_mix_mode`, name: `Aux ${aux + 1}: Mix Mode` })
+		for (const ch of getAuxSendChannels(model)) {
+			const id = `${ch.prefix.replace(/\./g, '_')}aux_${aux}`
+			const label = `${ch.label} to Aux ${aux + 1}`
+			vars.push({ variableId: `${id}_db`, name: `${label}: Custom Level (dB)` })
+			vars.push({ variableId: `${id}_offset_db`, name: `${label}: Fast Mix Offset (dB)` })
+			vars.push({ variableId: `${id}_mute`, name: `${label}: Mute` })
+		}
+	}
+
+	// ── Player sources and USB output ─────────────────────────────────
+	for (const player of PLAYER_SOURCES[model]) {
+		const id = player.prefix.replace(/\./g, '_')
+		vars.push({ variableId: `${id}source`, name: `Ch ${player.channels}: Source` })
+	}
+	vars.push({ variableId: 'usb_output', name: 'USB Audio: Output to Computer' })
+	vars.push({ variableId: 'usb_track_tap', name: 'USB Audio: Multitrack Signal (Pre-Fader/Post-Fader)' })
 
 	// ── Global variables ──────────────────────────────────────────────
 	vars.push({ variableId: 'model', name: 'Detected Model' })
@@ -55,9 +84,15 @@ export function GetVariableDefinitions(model: ModelType): CompanionVariableDefin
 		snapshot_list: 'Snapshots: Last List Response (JSON)',
 		preset_list: 'Presets: Last List Response (JSON)',
 		media_directory: 'Media: Last Directory Response (JSON)',
+		ndi_sources: 'NDI: Last Source List (JSON)',
 	}))
 		vars.push({ variableId, name })
 	vars.push({ variableId: 'automix_global', name: 'AutoMix: Global' })
+	vars.push({ variableId: 'ndi_output', name: 'NDI: Output' })
+	vars.push({ variableId: 'ndi_source', name: 'NDI: Input Source' })
+	vars.push({ variableId: 'timer_state', name: 'Timer: State' })
+	vars.push({ variableId: 'timer_time', name: 'Timer: Time' })
+	vars.push({ variableId: 'screen_lock', name: 'Mixer: Screen Lock' })
 	vars.push({ variableId: 'auto_ducking', name: 'Auto-Ducking' })
 	vars.push({ variableId: 'censor_bleep', name: 'Censor Bleep' })
 
@@ -67,6 +102,9 @@ export function GetVariableDefinitions(model: ModelType): CompanionVariableDefin
 	vars.push({ variableId: 'rec_time', name: 'Recording: Time' })
 	vars.push({ variableId: 'rec_file', name: 'Recording: Filename' })
 	vars.push({ variableId: 'rec_multitrack', name: 'Recording: Multitrack' })
+	vars.push({ variableId: 'rec_destination', name: 'Recording: Destination (USB/microSD)' })
+	vars.push({ variableId: 'rec_medium', name: 'Recording: Destination Status' })
+	vars.push({ variableId: 'rec_available', name: 'Recording: Free Space on Destination' })
 
 	// ── Media Player ──────────────────────────────────────────────────
 	vars.push({ variableId: 'player_state', name: 'Player: State' })
@@ -149,6 +187,10 @@ const FX_TYPE_TEXT: Record<number, string> = {
  * Compute all variable values from current state.
  */
 export function GetVariableValues(state: DlzState): CompanionVariableValues {
+	const label = (labels: string[], key: string): string => {
+		const value = state.get(key)
+		return (value !== undefined && labels[Number(value)]) || 'Unknown'
+	}
 	const model = state.model
 	const cfg = MODEL_CONFIGS[model]
 	const values: CompanionVariableValues = {}
@@ -174,9 +216,38 @@ export function GetVariableValues(state: DlzState): CompanionVariableValues {
 			values[`${p}_gain_db`] = formatDb(state.getNumber(ch.prefix + 'gain', 0))
 			values[`${p}_phantom`] = state.getBool(ch.prefix + 'phantom') ? 'ON' : 'OFF'
 			values[`${p}_automix`] = state.getBool(ch.prefix + 'amix') ? 'ON' : 'OFF'
+			values[`${p}_automix_priority`] = label(AUTOMIX_PRIORITY_LABELS, `${ch.prefix}amixweight`)
 			values[`${p}_autogain`] = state.getBool(ch.prefix + 'autogain') ? 'ON' : 'OFF'
 		}
 	}
+
+	// ── Aux sends and aux mix mode ────────────────────────────────────
+	for (let aux = 0; aux < cfg.aux; aux++) {
+		const mode = state.get(`a.${aux}.auxMixMode`)
+		values[`a_${aux}_mix_mode`] = AUX_MIX_MODE_LABELS[Number(mode)] ?? 'Unknown'
+		for (const ch of getAuxSendChannels(model)) {
+			const id = `${ch.prefix.replace(/\./g, '_')}aux_${aux}`
+			const key = `${ch.prefix}aux.${aux}.`
+			values[`${id}_db`] = formatDb(state.getNumber(key + 'value', -200))
+			values[`${id}_offset_db`] = formatDb(state.getNumber(key + 'value2', 0))
+			values[`${id}_mute`] = state.getBool(key + 'mute') ? 'ON' : 'OFF'
+		}
+	}
+
+	// ── Player sources and USB output ─────────────────────────────────
+	for (const player of PLAYER_SOURCES[model]) {
+		const source = state.get(player.prefix + 'src')
+		values[`${player.prefix.replace(/\./g, '_')}source`] = player.sources[Number(source)] ?? 'Unknown'
+	}
+	const usbOutput = state.get('settings.rec.toComputer')
+	values['usb_output'] =
+		usbOutput === undefined
+			? 'Unknown'
+			: Number(usbOutput) === Number(UsbOutputMode.MULTITRACK)
+				? 'Multitrack'
+				: 'Stereo'
+	const postFader = state.get('settings.rec.postFader')
+	values['usb_track_tap'] = postFader === undefined ? 'Unknown' : Number(postFader) ? 'Post-Fader' : 'Pre-Fader'
 
 	// ── Global ────────────────────────────────────────────────────────
 	values['model'] = model
@@ -191,6 +262,18 @@ export function GetVariableValues(state: DlzState): CompanionVariableValues {
 	values['rec_time'] = formatTime(state.getNumber('recTime', 0))
 	values['rec_file'] = state.getString('recFile', '')
 	values['rec_multitrack'] = state.getBool('settings.rec.mtk') ? 'ON' : 'OFF'
+	const toUsb = state.get('settings.rec.toUSB')
+	const medium = Number(toUsb) ? 'usb' : 'sd'
+	const free = state.get(`${medium}Available`)
+	values['ndi_output'] = label(NDI_OUTPUT_LABELS, 'settings.ndi.mode')
+	values['ndi_source'] = state.getString('settings.ndi.source', '') || 'None'
+	values['timer_state'] = label(TIMER_STATE_LABELS, 'timerState')
+	values['timer_time'] = formatTime(state.getNumber('timerTime', 0))
+	const lock = state.get('lock')
+	values['screen_lock'] = lock === undefined ? 'Unknown' : lock ? 'LOCKED' : 'UNLOCKED'
+	values['rec_destination'] = toUsb === undefined ? 'Unknown' : medium === 'usb' ? 'USB' : 'microSD'
+	values['rec_medium'] = (toUsb !== undefined && STORAGE_STATUS_LABELS[Number(state.get(medium))]) || 'Unknown'
+	values['rec_available'] = typeof free === 'number' ? `${free.toFixed(1)} GB` : (free ?? '-')
 
 	// ── Media Player ──────────────────────────────────────────────────
 	const playerState = state.getNumber('player.state', 0)

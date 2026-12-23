@@ -16,6 +16,8 @@ import {
 	getAuxSendChannelChoices,
 	getFxSendChannelChoices,
 	getAuxBusChoices,
+	getAuxMixModeChoices,
+	getPlayerSourceChoices,
 	getFxBusChoices,
 	getColorChoices,
 	getEqBandChoices,
@@ -30,8 +32,10 @@ import {
 	getSourceChannelChoices,
 	getPadModeChoices,
 	getPadControlModeChoices,
+	getAutomixPriorityChoices,
+	getNdiOutputChoices,
 } from './choices.js'
-import { RecState } from './constants.js'
+import { AuxMixMode, RecState } from './constants.js'
 
 /**
  * Resolve a toggle value: returns the new numeric state.
@@ -44,12 +48,31 @@ function resolveToggle(actionValue: string, currentState: any): number {
 	return parseInt(actionValue, 10)
 }
 
+/** Below this level a send is treated as off, so that a relative step from -∞ is audible. */
+const SEND_FLOOR_DB = -60
+
+/** Step an aux send level in dB, moving between -∞ and the floor in one step. */
+function adjustSendLevel(current: number, delta: number): number {
+	if (current < SEND_FLOOR_DB) return delta > 0 ? SEND_FLOOR_DB : current
+	const level = Math.round((current + delta) * 100) / 100
+	return level < SEND_FLOOR_DB ? -200 : Math.min(10, level)
+}
+
 export function GetActions(
 	connection: DlzConnection,
 	state: DlzState,
 	instance: InstanceBase<ModuleTypes>,
 ): CompanionActionDefinitions {
 	const model = state.model
+	/** The mixer locks these settings unless the recorder is ready or its storage is full. */
+	const setRecordingOption = (key: string, value: string): void => {
+		const recState = state.getNumber('recState', RecState.READY)
+		if (recState !== RecState.READY && recState !== RecState.FULL) {
+			instance.log('warn', `${key} not changed: the mixer locks it while recording`)
+			return
+		}
+		connection.setState(key, resolveToggle(value, state.get(key)))
+	}
 	type ActionDefinition = Exclude<CompanionActionDefinitions[string], false | undefined>
 	const nameOption: ActionDefinition['options'][number] = { type: 'textinput', id: 'name', label: 'Name', default: '' }
 	const confirmOption: ActionDefinition['options'][number] = {
@@ -1226,6 +1249,127 @@ export function GetActions(
 			},
 		},
 
+		aux_send_offset: {
+			name: 'Aux Send: Set Fast Mix Offset (dB)',
+			description: 'Level relative to the channel fader. Used by the mixer when the aux bus is in Fast Mix mode.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'channel',
+					label: 'Source Channel',
+					choices: getAuxSendChannelChoices(model),
+					default: 'i.0.',
+				},
+				{
+					type: 'dropdown',
+					id: 'aux',
+					label: 'Aux Bus',
+					choices: getAuxBusChoices(model),
+					default: '0',
+				},
+				{
+					type: 'number',
+					id: 'offset',
+					label: 'Offset from Fader (dB)',
+					default: 0,
+					min: -20,
+					max: 20,
+					step: 0.5,
+				},
+			],
+			callback: async (action) => {
+				const ch = action.options.channel as string
+				const aux = action.options.aux as string
+				connection.setState(ch + `aux.${aux}.value2`, action.options.offset as number)
+			},
+		},
+
+		aux_send_adjust: {
+			name: 'Aux Send: Adjust Level (dB)',
+			description:
+				'Changes the level used by the current mix mode: Custom level or Fast Mix offset. No effect in Standard.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'channel',
+					label: 'Source Channel',
+					choices: getAuxSendChannelChoices(model),
+					default: 'i.0.',
+				},
+				{
+					type: 'dropdown',
+					id: 'aux',
+					label: 'Aux Bus',
+					choices: getAuxBusChoices(model),
+					default: '0',
+				},
+				{
+					type: 'number',
+					id: 'delta',
+					label: 'Adjustment (dB)',
+					default: 1,
+					min: -20,
+					max: 20,
+					step: 0.5,
+				},
+			],
+			callback: async (action) => {
+				const send = `${action.options.channel as string}aux.${action.options.aux as string}.`
+				const delta = action.options.delta as number
+				const mode = state.getNumber(`a.${action.options.aux as string}.auxMixMode`, AuxMixMode.STANDARD)
+				if (mode === AuxMixMode.CUSTOM) {
+					connection.setState(send + 'value', adjustSendLevel(state.getNumber(send + 'value', -200), delta))
+				} else if (mode === AuxMixMode.FAST) {
+					const offset = Math.round((state.getNumber(send + 'value2', 0) + delta) * 100) / 100
+					connection.setState(send + 'value2', Math.min(20, Math.max(-20, offset)))
+				} else {
+					instance.log('warn', 'Aux send not changed: the aux bus is in Standard mode and follows the main mix')
+				}
+			},
+		},
+
+		aux_mix_mode: {
+			name: 'Aux Bus: Set Mix Mode',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'aux',
+					label: 'Aux Bus',
+					choices: getAuxBusChoices(model),
+					default: '0',
+				},
+				{
+					type: 'dropdown',
+					id: 'mode',
+					label: 'Mix Mode',
+					choices: getAuxMixModeChoices(),
+					default: '1',
+				},
+			],
+			callback: async (action) => {
+				connection.setState(`a.${action.options.aux as string}.auxMixMode`, parseInt(action.options.mode as string, 10))
+			},
+		},
+
+		// ── Player Source ─────────────────────────────────────────────
+		player_source: {
+			name: 'Player Channel: Set Source',
+			description: 'On the DLZ Creator channel 7/8 is read-only here: use the mixer to change it.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'source',
+					label: 'Channel and Source',
+					choices: getPlayerSourceChoices(model, true),
+					default: 'p.0.src=0',
+				},
+			],
+			callback: async (action) => {
+				const [key, value] = (action.options.source as string).split('=')
+				connection.setState(key, parseInt(value, 10))
+			},
+		},
+
 		// ── FX Sends ──────────────────────────────────────────────────
 		fx_send_level: {
 			name: 'FX Send: Set Level (dB)',
@@ -1708,8 +1852,46 @@ export function GetActions(
 				},
 			],
 			callback: async (action) => {
-				const key = 'settings.rec.toUSB'
-				connection.setState(key, resolveToggle(action.options.value as string, state.get(key)))
+				setRecordingOption('settings.rec.toUSB', action.options.value as string)
+			},
+		},
+
+		usb_output_mode: {
+			name: 'USB Audio: Output to Computer',
+			description: 'Stereo main mix or multitrack plus main mix over the USB-C connection',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'value',
+					label: 'Output',
+					choices: [
+						{ id: '0', label: 'Stereo (LR 1-2)' },
+						{ id: '1', label: 'Multitrack + LR' },
+						{ id: 'toggle', label: 'Toggle' },
+					],
+					default: '1',
+				},
+			],
+			callback: async (action) => {
+				setRecordingOption('settings.rec.toComputer', action.options.value as string)
+			},
+		},
+
+		usb_post_fader: {
+			name: 'USB Audio: Post-Fader Tracks',
+			description:
+				'Off: channel mute and fader do not affect the multitrack signal sent to the computer. On: they do. Locked while recording, as on the mixer.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'value',
+					label: 'Action',
+					choices: getOnOffToggleChoices(),
+					default: '1',
+				},
+			],
+			callback: async (action) => {
+				setRecordingOption('settings.rec.postFader', action.options.value as string)
 			},
 		},
 
@@ -1725,8 +1907,7 @@ export function GetActions(
 				},
 			],
 			callback: async (action) => {
-				const key = 'settings.rec.mtk'
-				connection.setState(key, resolveToggle(action.options.value as string, state.get(key)))
+				setRecordingOption('settings.rec.mtk', action.options.value as string)
 			},
 		},
 
@@ -2105,6 +2286,49 @@ export function GetActions(
 			],
 			callback: async (action) => {
 				connection.setState(`${action.options.channel as string}autogain`, 1)
+			},
+		},
+		input_autogain_stop: {
+			name: 'Input: Stop Auto Gain',
+			options: [
+				{ type: 'dropdown', id: 'channel', label: 'Input', choices: getInputChannelChoices(model), default: 'i.0.' },
+			],
+			callback: async (action) => {
+				const channel = action.options.channel as string
+				// The command alone leaves auto gain on: the mixer's own screen also clears the flag
+				connection.setState(`${channel}autogain`, 0)
+				connection.sendCommand('AUTO_GAIN_STOP', { idx: Number(channel.split('.')[1]) })
+			},
+		},
+		input_automix_priority: {
+			name: 'Input: AutoMix Priority',
+			description: 'An input with a higher priority prevails when several people speak',
+			options: [
+				{ type: 'dropdown', id: 'channel', label: 'Input', choices: getInputChannelChoices(model), default: 'i.0.' },
+				{ type: 'dropdown', id: 'priority', label: 'Priority', choices: getAutomixPriorityChoices(), default: '2' },
+			],
+			callback: async (action) => {
+				connection.setState(`${action.options.channel as string}amixweight`, Number(action.options.priority))
+			},
+		},
+		ndi_output: {
+			name: 'NDI: Output',
+			description: 'Main mix sent to the network over NDI. Locked by the mixer while recording',
+			options: [{ type: 'dropdown', id: 'mode', label: 'Output', choices: getNdiOutputChoices(), default: '2' }],
+			callback: async (action) => {
+				setRecordingOption('settings.ndi.mode', action.options.mode as string)
+			},
+		},
+		ndi_list: commandAction('NDI: List Sources', 'NDI_LIST_NETWORK_DEVICE', [], true),
+		ndi_source: {
+			name: 'NDI: Select Input Source',
+			description: 'Exact name from the NDI source list, for example: COMPUTER (vMix - Output 1)',
+			options: [{ type: 'textinput', id: 'source', label: 'Source', default: '' }],
+			callback: async (action) => {
+				const source = (action.options.source as string).trim()
+				if (!/^[^()]+ \(.+\)$/.test(source)) throw new Error('NDI source must look like: COMPUTER (Channel)')
+				// The mixer switches source but never answers NDI_SAVE, so do not wait for a reply
+				connection.sendCommand('NDI_SAVE', { connectedSource: source })
 			},
 		},
 		channel_mixminus: {

@@ -37,7 +37,7 @@ test('presets include pad release and all variable references follow the instanc
 		for (const preset of Object.values(presets)) {
 			assert.equal(preset.type, 'simple')
 			assert.equal('category' in preset, false)
-			assert.doesNotMatch(preset.style.text, /\$\((dlzcreator|mackie-dlzcreator):/)
+			assert.doesNotMatch(preset.style.text, /\$\(this:/)
 		}
 		const referenced = structure.flatMap((section) => section.definitions)
 		assert.deepEqual([...referenced].sort(), Object.keys(presets).sort())

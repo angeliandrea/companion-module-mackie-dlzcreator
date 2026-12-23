@@ -42,21 +42,49 @@ nothing. There are no firmware-update or factory-reset actions.
 
 ## Actions
 
-| Category   | Controls                                                                                                                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel    | Fader in dB or normalized percent, relative fader adjustment in percent, mute, solo, pan, name, color, processing bypass, mix-minus                                                          |
-| Input      | Gain, relative gain, phantom power, auto gain, AutoMix                                                                                                                                       |
-| Processing | EQ bypass/bands/high-pass slope; compressor bypass/threshold/ratio/gain/attack/hold/release/knee; gate bypass/threshold/depth/attack/hold/release; de-esser bypass/threshold/frequency/range |
-| Routing    | Aux/FX sends, aux-send mute, aux-to-USB, aux include-FX                                                                                                                                      |
-| Effects    | FX bus type/bypass, reverb/delay timing and filters, voice/telephone enable, voice mode/pitch/robot size, master delay                                                                       |
-| Recording  | Start, stop, pause, continue, start/stop toggle, target USB/SD, multitrack                                                                                                                   |
-| Player     | Play, pause, stop, previous/next, seek in percent, select and play an audio file                                                                                                             |
-| Media      | List devices or directory contents; format USB/SD with confirmation                                                                                                                          |
-| Pads       | Press, release, stop all, bank selection/next/previous, pad mode/control function, load sample file                                                                                          |
-| Snapshots  | Save, load, default load, list, rename, delete with confirmation                                                                                                                             |
-| Presets    | List/read/rename/delete by category; recall EQ/compressor/gate/de-esser presets onto a supported channel                                                                                     |
-| Bluetooth  | Enable, pair, disconnect/unpair, cancel pairing                                                                                                                                              |
-| Utilities  | Censor, auto-ducking, fade control, AutoMix/Alt toggle, layout, state refresh                                                                                                                |
+| Category   | Controls                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Channel    | Fader in dB or normalized percent, relative fader adjustment in percent, mute, solo, pan, name, color, processing bypass, mix-minus                                                                                      |
+| Input      | Gain, relative gain, phantom power, auto gain, AutoMix                                                                                                                                                                   |
+| Processing | EQ bypass/bands/high-pass slope; compressor bypass/threshold/ratio/gain/attack/hold/release/knee; gate bypass/threshold/depth/attack/hold/release; de-esser bypass/threshold/frequency/range                             |
+| Routing    | Aux/FX sends, aux-send mute, relative aux sends, aux mix mode (Standard/Custom/Fast Mix) and Fast Mix offset, player channel source, USB output stereo/multitrack, USB tracks pre/post-fader, aux-to-USB, aux include-FX |
+| Effects    | FX bus type/bypass, reverb/delay timing and filters, voice/telephone enable, voice mode/pitch/robot size, master delay                                                                                                   |
+| Recording  | Start, stop, pause, continue, start/stop toggle, target USB/SD, multitrack                                                                                                                                               |
+| Player     | Play, pause, stop, previous/next, seek in percent, select and play an audio file                                                                                                                                         |
+| Media      | List devices or directory contents; format USB/SD with confirmation                                                                                                                                                      |
+| Pads       | Press, release, stop all, bank selection/next/previous, pad mode/control function, load sample file                                                                                                                      |
+| Snapshots  | Save, load, default load, list, rename, delete with confirmation                                                                                                                                                         |
+| Presets    | List/read/rename/delete by category; recall EQ/compressor/gate/de-esser presets onto a supported channel                                                                                                                 |
+| Bluetooth  | Enable, pair, disconnect/unpair, cancel pairing                                                                                                                                                                          |
+| Utilities  | Censor, auto-ducking, fade control, AutoMix/Alt toggle, layout, state refresh                                                                                                                                            |
+
+Aux send levels depend on the mix mode of the aux bus. In Standard the bus follows
+the main mix and send levels are not used; in Custom each send has its own level;
+in Fast Mix the send is an offset of up to 20 dB from the channel fader. The
+relative aux action changes the level used by the current mode, and moves between
+-∞ and -60 dB in one step. The "Setup Check" presets only show the current state.
+
+On the DLZ Creator the source of channel 7/8 can be displayed but not changed from
+Companion: switching that channel to a computer return while its fader is up can
+cause feedback in the room. Avoid changing the USB output mode while the computer
+is recording or streaming.
+
+With the USB output in multitrack, channel mute and fader do not affect the tracks
+sent to the computer unless "Post-Fader Tracks" is on: a muted channel is still
+heard there. The mixer locks both USB settings while it is recording.
+
+"Signal Present" reads the mixer level meters, pre or post-fader, with a threshold in
+dB and a short peak hold. Pre-fader also reacts while the channel is muted, so it can
+be used to check a microphone before opening it.
+
+The recording destination, multitrack and NDI output cannot be changed while the
+mixer is recording. "Recording: Medium Status" always follows the selected
+destination, USB drive or microSD.
+
+To use an NDI source, run "NDI: List Sources", read the exact name in the variable
+`ndi_sources` and enter it in "NDI: Select Input Source". The mixer timer only runs
+when no recording medium is inserted; use `rec_time` for the recording time. The
+screen lock can be displayed but not changed, and its code is never exposed.
 
 Media paths use `usb:/Music/Track.wav` or `sd:/Samples/Clip.wav`; directory listing
 also accepts an empty path to list devices. Firmware files, absolute system paths

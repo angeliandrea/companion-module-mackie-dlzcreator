@@ -2,6 +2,7 @@ import type { InstanceBase } from '@companion-module/base'
 import { ModelType, MODEL_CONFIGS } from './constants.js'
 import type { ModelConfig } from './constants.js'
 import type { ModuleTypes, ModelSelection } from './config.js'
+import { DlzMeters } from './meters.js'
 
 /**
  * Flat key-value state store mirroring the DLZ Creator's internal state.
@@ -13,6 +14,7 @@ export class DlzState {
 	private _initialized = false
 	private _modelOverride: ModelSelection = 'auto'
 	private _available = false
+	readonly meters = new DlzMeters()
 
 	get available(): boolean {
 		return this._available
@@ -22,6 +24,7 @@ export class DlzState {
 		this._available = available
 		if (!available) {
 			this.state.clear()
+			this.meters.clear()
 			this._initialized = false
 		}
 	}
@@ -139,6 +142,7 @@ export class DlzState {
 
 	clear(): void {
 		this.state.clear()
+		this.meters.clear()
 		this._initialized = false
 		this._available = false
 		// Preserve manual model override on clear; only reset if auto

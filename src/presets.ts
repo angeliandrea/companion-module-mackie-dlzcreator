@@ -1,7 +1,7 @@
 import { combineRgb, type CompanionPresetDefinitions, type CompanionPresetSection } from '@companion-module/base'
 import type { ModelType } from './constants.js'
 import type { ModuleTypes } from './config.js'
-import { MODEL_CONFIGS, getAvailableChannels, ChannelType } from './constants.js'
+import { MODEL_CONFIGS, PLAYER_SOURCES, getAvailableChannels, ChannelType } from './constants.js'
 
 const COLOR_WHITE = combineRgb(255, 255, 255)
 const COLOR_BLACK = combineRgb(0, 0, 0)
@@ -46,14 +46,11 @@ export function GetPresets(model: ModelType): {
 				},
 			],
 			feedbacks: [
+				// No channel color here: the pink and red ones look like an active mute
 				{
 					feedbackId: 'channel_mute',
 					options: { channel: ch.prefix },
 					style: { bgcolor: COLOR_RED, color: COLOR_WHITE },
-				},
-				{
-					feedbackId: 'channel_color',
-					options: { channel: ch.prefix },
 				},
 			],
 		}
@@ -185,7 +182,7 @@ export function GetPresets(model: ModelType): {
 		category: 'Recording',
 		name: 'Record Toggle',
 		style: {
-			text: 'REC\\n$(dlzcreator:rec_state_text)',
+			text: 'REC\\n$(mackie-dlzcreator:rec_state_text)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -215,7 +212,7 @@ export function GetPresets(model: ModelType): {
 		category: 'Recording',
 		name: 'Record Time',
 		style: {
-			text: 'REC\\n$(dlzcreator:rec_time)',
+			text: 'REC\\n$(mackie-dlzcreator:rec_time)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -348,7 +345,7 @@ export function GetPresets(model: ModelType): {
 		category: 'Media Player',
 		name: 'Now Playing',
 		style: {
-			text: '$(dlzcreator:player_name)\\n$(dlzcreator:player_pos) / $(dlzcreator:player_length)',
+			text: '$(mackie-dlzcreator:player_name)\\n$(mackie-dlzcreator:player_pos) / $(mackie-dlzcreator:player_length)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -375,7 +372,7 @@ export function GetPresets(model: ModelType): {
 			category: 'Sample Pads',
 			name: `Pad ${pad + 1}`,
 			style: {
-				text: `$(dlzcreator:pad_${pad}_name)`,
+				text: `$(mackie-dlzcreator:pad_${pad}_name)`,
 				size: 'auto',
 				color: COLOR_WHITE,
 				bgcolor: COLOR_GRAY,
@@ -402,7 +399,7 @@ export function GetPresets(model: ModelType): {
 		category: 'Bluetooth',
 		name: 'Bluetooth Status',
 		style: {
-			text: 'BT\\n$(dlzcreator:bt_status_text)',
+			text: 'BT\\n$(mackie-dlzcreator:bt_status_text)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -511,7 +508,7 @@ export function GetPresets(model: ModelType): {
 		category: 'Snapshots',
 		name: 'Current Snapshot',
 		style: {
-			text: 'SNAP\\n$(dlzcreator:snapshot)',
+			text: 'SNAP\\n$(mackie-dlzcreator:snapshot)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -544,13 +541,78 @@ export function GetPresets(model: ModelType): {
 		feedbacks: [],
 	}
 
+	// ── Setup Check (indicators only, no actions) ─────────────────────
+	const addIndicator = (
+		id: string,
+		name: string,
+		text: string,
+		feedbacks: CategorizedPreset['feedbacks'] = [],
+	): void => {
+		presets[id] = {
+			type: 'simple',
+			category: 'Setup Check',
+			name,
+			style: { text, size: 'auto', color: COLOR_WHITE, bgcolor: COLOR_GRAY },
+			steps: [{ down: [], up: [] }],
+			feedbacks,
+		}
+	}
+	addIndicator(
+		'check_rec_medium',
+		'Recording Destination',
+		'REC $(mackie-dlzcreator:rec_destination)\\n$(mackie-dlzcreator:rec_medium)',
+		[
+			{ feedbackId: 'rec_medium', options: { status: '1' }, style: { bgcolor: COLOR_GREEN, color: COLOR_BLACK } },
+			{ feedbackId: 'rec_medium', options: { status: '0' }, style: { bgcolor: COLOR_RED, color: COLOR_WHITE } },
+			{ feedbackId: 'rec_medium', options: { status: '2' }, style: { bgcolor: COLOR_RED, color: COLOR_WHITE } },
+		],
+	)
+	for (const channel of getAvailableChannels(model).filter((ch) => ch.type === ChannelType.Input)) {
+		const id = channel.prefix.replace(/\./g, '_')
+		addIndicator(`check_${id}signal`, `${channel.label} Signal`, `$(mackie-dlzcreator:${id}name)\\nSIGNAL`, [
+			{
+				feedbackId: 'signal_present',
+				options: { channel: channel.prefix, tap: 'pre', threshold: -50 },
+				style: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+			},
+		])
+	}
+	addIndicator('check_usb_output', 'USB Output Mode', 'USB OUT\\n$(mackie-dlzcreator:usb_output)', [
+		{ feedbackId: 'usb_output_multitrack', options: {}, style: { bgcolor: COLOR_GREEN, color: COLOR_BLACK } },
+	])
+	addIndicator('check_usb_post_fader', 'USB Tracks Pre/Post-Fader', 'TRACKS\\n$(mackie-dlzcreator:usb_track_tap)', [
+		{ feedbackId: 'usb_post_fader', options: {}, style: { bgcolor: COLOR_GREEN, color: COLOR_BLACK } },
+	])
+	for (let aux = 0; aux < cfg.aux; aux++) {
+		addIndicator(
+			`check_aux_${aux}_mode`,
+			`Aux ${aux + 1} Mix Mode`,
+			`AUX ${aux + 1}\\n$(mackie-dlzcreator:a_${aux}_mix_mode)`,
+			[
+				{
+					feedbackId: 'aux_mix_mode',
+					options: { aux: aux.toString(), mode: '1' },
+					style: { bgcolor: COLOR_GREEN, color: COLOR_BLACK },
+				},
+			],
+		)
+	}
+	for (const player of PLAYER_SOURCES[model]) {
+		const id = player.prefix.replace(/\./g, '_')
+		addIndicator(
+			`check_${id}source`,
+			`Ch ${player.channels} Source`,
+			`CH ${player.channels}\\n$(mackie-dlzcreator:${id}source)`,
+		)
+	}
+
 	// ── System Info ───────────────────────────────────────────────────
 	presets['system_info'] = {
 		type: 'simple',
 		category: 'System',
 		name: 'System Info',
 		style: {
-			text: '$(dlzcreator:model)\\n$(dlzcreator:ip)',
+			text: '$(mackie-dlzcreator:model)\\n$(mackie-dlzcreator:ip)',
 			size: 'auto',
 			color: COLOR_WHITE,
 			bgcolor: COLOR_GRAY,
@@ -580,13 +642,6 @@ export function GetPresets(model: ModelType): {
 			feedbacks: [{ feedbackId: 'connection_ready', options: {}, style: { bgcolor: COLOR_GREEN } }],
 		}
 	}
-	for (const preset of Object.values(presets)) {
-		if (preset?.type === 'simple' && typeof preset.style.text === 'string') {
-			preset.style.text = preset.style.text
-				.replaceAll('$(dlzcreator:', '$(this:')
-				.replaceAll('$(mackie-dlzcreator:', '$(this:')
-		}
-	}
 	const definitions: CompanionPresetDefinitions<ModuleTypes> = {}
 	const sections = new Map<string, { id: string; name: string; definitions: string[] }>()
 	for (const [id, { category, ...preset }] of Object.entries(presets)) {
@@ -601,7 +656,10 @@ export function GetPresets(model: ModelType): {
 	return { structure: [...sections.values()], presets: definitions }
 }
 
-/** Helper to get the instance label for variable references in presets. */
+/**
+ * Label used for variable references in presets. Companion rewrites any label to the one of the
+ * connection, except "this" and "local": `$(this:...)` would show as $NA on the buttons.
+ */
 function instanceLabel(): string {
 	return 'mackie-dlzcreator'
 }

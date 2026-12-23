@@ -5,6 +5,14 @@ Companion module for the [Mackie DLZ Creator](https://mackie.com/dlz-creator) an
 [![Build Status](https://img.shields.io/github/actions/workflow/status/bitfocus/companion-module-mackie-dlzcreator/build.yml?branch=main)](https://github.com/bitfocus/companion-module-mackie-dlzcreator/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+> **This is a fork, and a beta.** The original module is by [Daniel Sörlöv](https://github.com/dsorlov) and Bitfocus:
+> [bitfocus/companion-module-mackie-dlzcreator](https://github.com/bitfocus/companion-module-mackie-dlzcreator).
+> The additions in this fork are by [Andrea Angeli](https://www.angeliandrea.it/en/) and are not part of the official
+> release. Please report problems with this beta here, not to Bitfocus or to the original author.
+>
+> Download: [releases](https://github.com/angeliandrea/companion-module-mackie-dlzcreator/releases).
+> What changed: [HISTORY.md](HISTORY.md).
+
 ## Features
 
 - Full channel control (faders, mute, solo, pan, name, color) for all channel types
@@ -88,3 +96,5 @@ MIT — see [LICENSE](LICENSE) for details.
 ## Maintainers
 
 - **Daniel Sörlöv** ([@dsorlov](https://github.com/dsorlov))
+
+Beta additions in this fork: Andrea Angeli ([@angeliandrea](https://github.com/angeliandrea))

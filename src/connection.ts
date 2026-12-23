@@ -40,6 +40,7 @@ export class DlzConnection {
 	private _snapshots = ''
 	private _presets = ''
 	private _mediaDirectory = ''
+	private _ndiSources = ''
 	private latestCommandId = 0
 
 	get diagnostics(): Record<string, string | number> {
@@ -54,6 +55,7 @@ export class DlzConnection {
 			snapshot_list: this._snapshots,
 			preset_list: this._presets,
 			media_directory: this._mediaDirectory,
+			ndi_sources: this._ndiSources,
 		}
 	}
 
@@ -142,6 +144,7 @@ export class DlzConnection {
 				if (data.cmd === 'SNAP_LIST') this._snapshots = result
 				if (data.cmd === 'PRESET_LIST') this._presets = result
 				if (data.cmd === 'MEDIA_DIR') this._mediaDirectory = result
+				if (data.cmd === 'NDI_LIST_NETWORK_DEVICE') this._ndiSources = result
 				if (data.id === this.latestCommandId) {
 					const error =
 						data.data === false
